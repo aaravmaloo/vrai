@@ -133,7 +133,7 @@ struct PaletteView: View {
                 }
             }
         }
-        .glassEffect(.regular, in: .rect(cornerRadius: Vrai.Space.s24))
+        .glassEffect(.regular, in: .rect(cornerRadius: Vrai.Radius.xl))
         .onChange(of: flat.count, initial: true) { _, count in
             cursor.count = count
             if cursor.active >= count { cursor.active = max(0, count - 1) }
@@ -273,7 +273,7 @@ struct PaletteRow: View {
             .padding(.leading, Vrai.Space.s6)
             .padding(.trailing, Vrai.Space.s10)
             .frame(height: PaletteView.rowHeight)
-            .background(active ? Color.Vrai.accent : Color.clear, in: RoundedRectangle(cornerRadius: Vrai.Radius.md, style: .continuous))
+            .background(active ? Color(nsColor: .selectedContentBackgroundColor) : Color.clear, in: RoundedRectangle(cornerRadius: Vrai.Radius.md, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -364,7 +364,7 @@ struct SwitcherRow: View {
             .foregroundStyle(active ? Color.white : Color.primary)
             .padding(.horizontal, Vrai.Space.s8)
             .frame(height: SwitcherView.rowHeight)
-            .background(active ? Color.Vrai.accent : Color.clear, in: RoundedRectangle(cornerRadius: Vrai.Radius.md, style: .continuous))
+            .background(active ? Color(nsColor: .selectedContentBackgroundColor) : Color.clear, in: RoundedRectangle(cornerRadius: Vrai.Radius.md, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

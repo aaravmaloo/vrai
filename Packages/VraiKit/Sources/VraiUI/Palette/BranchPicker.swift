@@ -134,7 +134,7 @@ struct BranchPickerRow: View {
             }
             .padding(.horizontal, Vrai.Space.s8)
             .frame(height: Vrai.Size.row)
-            .background(active ? Color.Vrai.accent : Color.clear, in: RoundedRectangle(cornerRadius: Vrai.Radius.sm, style: .continuous))
+            .background(active ? Color(nsColor: .selectedContentBackgroundColor) : Color.clear, in: RoundedRectangle(cornerRadius: Vrai.Radius.lg, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

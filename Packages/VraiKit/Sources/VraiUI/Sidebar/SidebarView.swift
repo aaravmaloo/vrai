@@ -402,8 +402,6 @@ struct SidebarItem: View {
     var muted = false
     var help: String?
     var trailing: AnyView?
-    @Environment(\.backgroundProminence) private var prominence
-    @Environment(\.appearsActive) private var active
 
     init(icon: String, iconColor: Color? = nil, label: String, detail: String? = nil, count: Int? = nil, tone: Tone? = nil, current: Bool = false, muted: Bool = false, help: String? = nil, trailing: AnyView? = nil) {
         self.icon = icon
@@ -426,15 +424,7 @@ struct SidebarItem: View {
                     .foregroundStyle(muted ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                     .lineLimit(1)
             } icon: {
-                if prominence == .increased {
-                    Image(systemName: icon)
-                } else if let color = tone?.color ?? iconColor {
-                    Image(systemName: icon)
-                        .foregroundStyle(color)
-                } else {
-                    Image(systemName: icon)
-                        .foregroundStyle(active ? AnyShapeStyle(Color.Vrai.accent) : AnyShapeStyle(.secondary))
-                }
+                SidebarIcon(name: icon, color: tone?.color ?? iconColor)
             }
             Spacer(minLength: 0)
             if let detail {
@@ -452,6 +442,24 @@ struct SidebarItem: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(label)
         .accessibilityValue(Text(verbatim: count.map { $0 == 0 ? "" : String($0) } ?? ""))
+    }
+}
+
+/// Its own view because the list sets the prominence inside the label, below SidebarItem.
+struct SidebarIcon: View {
+    let name: String
+    let color: Color?
+    @Environment(\.backgroundProminence) private var prominence
+    @Environment(\.appearsActive) private var active
+
+    var body: some View {
+        Image(systemName: name)
+            .foregroundStyle(style)
+    }
+
+    var style: Color {
+        if prominence == .increased { return Color(nsColor: .alternateSelectedControlTextColor) }
+        return color ?? (active ? Color.Vrai.accent : Color.secondary)
     }
 }
 

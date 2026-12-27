@@ -55,6 +55,7 @@ struct ToolbarGlassGroup<Content: View>: View {
         }
         .padding(.horizontal, Vrai.Space.s2)
         .glassEffect(.regular.interactive(), in: .capsule)
+        .padding(.horizontal, Vrai.Space.s4)
     }
 }
 
