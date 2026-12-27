@@ -119,7 +119,8 @@ extension WindowModel {
         alerts.present(gitError)
     }
 
-    func runChange(_ body: @escaping @MainActor () async throws -> Void) {
+    @discardableResult
+    func runChange(_ body: @escaping @MainActor () async throws -> Void) -> Task<Void, Never> {
         Task {
             do {
                 try await body()
@@ -133,6 +134,17 @@ extension WindowModel {
 
     func toggleStage(_ file: WorkingFile) {
         if file.staged == .full { unstageFiles([file.path]) } else { stageFiles([file.path]) }
+    }
+
+    /// Skips files already there: git add fails on a deletion that is already staged.
+    func setStaged(_ staged: Bool, paths: [String]) -> Task<Void, Never>? {
+        let done: StageState = staged ? .full : .none
+        let settled = Set((store.snapshot?.working ?? []).filter { $0.staged == done }.map(\.path))
+        let paths = ChangesSelectionPaths.unique(paths).filter { !settled.contains($0) }
+        guard !paths.isEmpty else { return nil }
+        return runChange { [store] in
+            if staged { try await store.stage(paths: paths) } else { try await store.unstage(paths: paths) }
+        }
     }
 
     func stageFiles(_ paths: [String]) {

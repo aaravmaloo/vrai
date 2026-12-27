@@ -10,9 +10,12 @@ struct ChangesFileList: View {
     @Environment(\.widthClass) private var widthClass
     @FocusState private var focused: Bool
     @State private var resync = false
+    @State private var drag: StageDrag?
+    @State private var handles = StageHandles()
 
     var body: some View {
         let changes = window.changes
+        let covered = Set(drag?.picks(in: groups.picks, highlighted: current) ?? [])
         ScrollViewReader { proxy in
             List(selection: selection) {
                 ForEach(ChangeGroups.Kind.allCases, id: \.self) { kind in
@@ -24,7 +27,9 @@ struct ChangesFileList: View {
                                     file: row.file,
                                     kind: kind,
                                     selected: changes.isSelected(row.pick),
-                                    onToggle: { window.toggleStage(row.file) },
+                                    staged: covered.contains(row.pick) ? (drag?.stage == true ? .full : .none) : row.file.staged,
+                                    handle: handle(row),
+                                    onToggle: { stage(StageDrag(start: row.pick, state: row.file.staged)) },
                                     onDiscard: { window.confirmDiscard([row.file.path]) }
                                 )
                                 .tag(row.pick)
@@ -79,6 +84,29 @@ struct ChangesFileList: View {
             }
             .accessibilityLabel(Text("Changed files", bundle: .module))
             .accessibilityIdentifier("changes-list")
+        }
+    }
+
+    func handle(_ row: ChangeRow) -> StageHandle {
+        StageHandle(
+            pick: row.pick,
+            handles: handles,
+            onPress: { drag = StageDrag(start: row.pick, state: row.file.staged) },
+            onMove: { pick in if drag?.end != pick { drag?.end = pick } },
+            onRelease: {
+                guard let done = drag else { return }
+                stage(done)
+            }
+        )
+    }
+
+    /// Keeps the drag, and so the checkboxes it drew, until git has caught up.
+    func stage(_ done: StageDrag) {
+        let picks = done.picks(in: groups.picks, highlighted: current)
+        let change = window.setStaged(done.stage, paths: picks.map(\.path))
+        Task { @MainActor in
+            await change?.value
+            if drag == done { drag = nil }
         }
     }
 
@@ -184,6 +212,8 @@ struct ChangeFileRow: View {
     let file: WorkingFile
     let kind: ChangeGroups.Kind
     let selected: Bool
+    let staged: StageState
+    let handle: StageHandle
     let onToggle: () -> Void
     let onDiscard: () -> Void
     @Environment(\.backgroundProminence) private var prominence
@@ -195,7 +225,8 @@ struct ChangeFileRow: View {
         let emphasized = prominence == .increased
         HStack(spacing: Vrai.Space.s8) {
             if !conflict {
-                StageCheckbox(state: file.staged, label: file.staged == .full ? String(localized: "Unstage \(parts.name)", bundle: .module) : String(localized: "Stage \(parts.name)", bundle: .module), action: onToggle)
+                StageCheckbox(state: staged, label: file.staged == .full ? String(localized: "Unstage \(parts.name)", bundle: .module) : String(localized: "Stage \(parts.name)", bundle: .module), action: onToggle)
+                    .overlay { handle.accessibilityHidden(true) }
                     .accessibilityIdentifier("stage-" + kind.rawValue + "-" + file.path)
             }
             FileStatusTile(status: status)
