@@ -53,6 +53,8 @@ final class PromptReply {
 final class SyncModel {
     let window: WindowModel
     var running: [SyncKind: SyncRun] = [:]
+    /// The window is gone, but an operation it started is still finishing.
+    @ObservationIgnored var closed = false
     var surfaced = false
     var alert: SyncAlert? {
         didSet {
@@ -201,6 +203,7 @@ final class SyncModel {
             case .failure(let error):
                 self.failed(error, kind: kind, retry: retry)
             }
+            if self.closed { SyncHub.shared.remove(self.window) }
         }
     }
 
@@ -226,7 +229,9 @@ final class SyncHub: NSObject, UNUserNotificationCenterDelegate {
     private(set) weak var app: AppModel?
     private var installed = false
 
-    var allModels: [SyncModel] { Array(models.values) }
+    var allModels: [SyncModel] { models.values.filter { !$0.closed } }
+
+    func holds(_ window: WindowModel) -> Bool { models[ObjectIdentifier(window)] != nil }
 
     func model(for window: WindowModel) -> SyncModel {
         let key = ObjectIdentifier(window)
@@ -238,8 +243,15 @@ final class SyncHub: NSObject, UNUserNotificationCenterDelegate {
 
     func remove(_ window: WindowModel) {
         let key = ObjectIdentifier(window)
-        models[key]?.stop()
-        models.removeValue(forKey: key)
+        guard let model = models[key] else { return }
+        model.stop()
+        if model.running.isEmpty {
+            models.removeValue(forKey: key)
+        } else {
+            model.closed = true
+            model.isKey = false
+            model.unfocusedSince = model.unfocusedSince ?? Date()
+        }
         DockBadge.refresh()
     }
 
@@ -276,7 +288,7 @@ final class SyncHub: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func respond(_ request: AskpassRequest) async -> String? {
-        guard let model = models.values.first(where: { $0.matches(context: request.context) }), model.userNetwork > 0 else { return nil }
+        guard let model = allModels.first(where: { $0.matches(context: request.context) }), model.userNetwork > 0 else { return nil }
         let host = request.host ?? ""
         switch request.kind {
         case .password:
@@ -318,6 +330,7 @@ extension WindowModel {
 
 extension SyncModel {
     func start(app: AppModel) {
+        closed = false
         restartFetcher()
     }
 

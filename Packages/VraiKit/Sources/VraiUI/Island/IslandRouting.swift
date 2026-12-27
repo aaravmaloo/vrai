@@ -235,6 +235,16 @@ enum ChecksAnnouncer {
         }
     }
 
+    static func announces(_ window: WindowModel) -> Bool {
+        window.preferences.checks && window.preferences.checksNotify && window.preferences.islandChecks
+    }
+
+    /// Takes down running activities that will get no more events.
+    static func clear(_ window: WindowModel, island: IslandCenter = .shared) {
+        for id in window.checksActivities.values { island.dismiss(id, after: 0) }
+        window.checksActivities = [:]
+    }
+
     static func handle(_ event: ChecksEvent, window: WindowModel) {
         guard window.preferences.checks, window.preferences.checksNotify else { return }
         let island = IslandCenter.shared
@@ -356,44 +366,15 @@ struct IslandWiring: ViewModifier {
     func body(content: Content) -> some View {
         let checks = window.checks
         content
-            .onAppear {
-                let model = window
-                IslandCenter.shared.preferences = model.preferences
-                IslandCenter.shared.mode = model.preferences.island
-                model.router.syncState(model.store.snapshot)
-                model.toasts.route = { [weak model] toast in
-                    guard let model else { return false }
-                    return NotificationHub.shared.route(toast, window: model) || model.router.route(toast)
-                }
-                model.toasts.onDismiss = { [weak model] id in model?.router.dismissed(id) }
-                model.alerts.onChange = { [weak model] request in
-                    guard let model else { return }
-                    guard let request else {
-                        NotificationHub.shared.alertClosed(slot: "window", window: model)
-                        return
-                    }
-                    NotificationHub.shared.alertShown(title: request.title, message: request.message, actions: request.actions, slot: "window", window: model) { [weak model] in model?.alerts.current = nil }
-                }
-                checks.onEvent = { [weak model] event in
-                    guard let model else { return }
-                    ChecksAnnouncer.handle(event, window: model)
-                }
-                checks.enabled = window.preferences.checks
-                if let snapshot = window.store.snapshot { checks.update(snapshot) }
-                checks.start()
-            }
-            .onDisappear {
-                window.router.clearState()
-                checks.stop()
-                window.toasts.route = nil
-                window.toasts.onDismiss = nil
-                window.alerts.onChange = nil
-            }
+            .onAppear { Self.connect(window) }
+            .onDisappear { Self.disconnect(window) }
             .onChange(of: window.preferences.island) { _, mode in
                 IslandCenter.shared.mode = mode
                 window.router.syncState(window.store.snapshot)
             }
             .onChange(of: window.preferences.checks) { _, on in checks.enabled = on }
+            .onChange(of: checks.repository) { _, _ in ChecksAnnouncer.clear(window) }
+            .onChange(of: ChecksAnnouncer.announces(window)) { _, on in if !on { ChecksAnnouncer.clear(window) } }
             .onChange(of: window.preferences.dockBadge, initial: true) { _, _ in DockBadge.refresh() }
             .onChange(of: window.preferences.islandStates) { _, _ in window.router.syncState(window.store.snapshot) }
             .onChange(of: active, initial: true) { _, value in checks.active = value }
@@ -406,5 +387,41 @@ struct IslandWiring: ViewModifier {
             .onChange(of: window.store.selection) { _, selection in
                 if case .commit(let id)? = selection { checks.request(id) }
             }
+    }
+
+    static func connect(_ window: WindowModel) {
+        let checks = window.checks
+        IslandCenter.shared.preferences = window.preferences
+        IslandCenter.shared.mode = window.preferences.island
+        window.router.syncState(window.store.snapshot)
+        window.toasts.route = { [weak window] toast in
+            guard let window, SyncHub.shared.holds(window) else { return false }
+            return NotificationHub.shared.route(toast, window: window) || window.router.route(toast)
+        }
+        window.toasts.onDismiss = { [weak window] id in window?.router.dismissed(id) }
+        window.alerts.onChange = { [weak window] request in
+            guard let window else { return }
+            guard let request else {
+                NotificationHub.shared.alertClosed(slot: "window", window: window)
+                return
+            }
+            NotificationHub.shared.alertShown(title: request.title, message: request.message, actions: request.actions, slot: "window", window: window) { [weak window] in window?.alerts.current = nil }
+        }
+        checks.onEvent = { [weak window] event in
+            guard let window else { return }
+            ChecksAnnouncer.handle(event, window: window)
+        }
+        checks.enabled = window.preferences.checks
+        if let snapshot = window.store.snapshot { checks.update(snapshot) }
+        checks.start()
+    }
+
+    static func disconnect(_ window: WindowModel) {
+        // toasts.route and onDismiss stay: a push outlives its window and still has to report and clear its activity.
+        window.router.clearState()
+        window.checks.stop()
+        window.checks.onEvent = nil
+        ChecksAnnouncer.clear(window)
+        window.alerts.onChange = nil
     }
 }
